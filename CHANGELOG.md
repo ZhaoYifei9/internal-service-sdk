@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 - 2026-08-20
 
+- `DataMidReporter` 对单事件上报的 `502/503/504` 增加 1 秒、3 秒、7 秒带抖动的有限重试；同一事件保持稳定
+  `event_id`，每次尝试重新生成 HMAC Nonce 与签名。其他 HTTP 状态、低层客户端、批量接口和 Transport 异常
+  不自动重试；该能力只覆盖 data-mid 短暂重启，不替代调用方持久化 Outbox。
 - 收紧 data-mid 日期时间 Payload：命名工厂统一输出 JSON 整数 Unix 秒时间戳，资产同步和注册的可选时间字段
   会规范纯数字秒值并拒绝日期字符串、浮点数及毫秒时间戳；逾期 `batch_date` 保持 `YYYY-MM-DD` 业务日期。
 

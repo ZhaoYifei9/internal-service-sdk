@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Internal\ServiceSdk\DataMid;
 
 use InvalidArgumentException;
+use Internal\ServiceSdk\Http\HttpResponse;
 use Throwable;
 
 /**
@@ -16,6 +17,8 @@ use Throwable;
  */
 class DataMidReporter
 {
+    private const TRANSIENT_GATEWAY_STATUSES = [502, 503, 504];
+
     private DataMidClient $client;
 
     private EventFactory $eventFactory;
@@ -35,8 +38,23 @@ class DataMidReporter
     /** @var null|callable */
     private $logger;
 
+    /** @var array<int, int> */
+    private array $transientRetryDelaysMs;
+
+    /** @var callable */
+    private $sleeper;
+
+    /** @var callable */
+    private $retryJitter;
+
     /**
-     * @param array{dedup_ttl?:int,state_suppress_ttl?:int,active_interval?:int,batch_timeout?:int} $options
+     * @param array{
+     *     dedup_ttl?:int,
+     *     state_suppress_ttl?:int,
+     *     active_interval?:int,
+     *     batch_timeout?:int,
+     *     transient_retry_delays_ms?:array<int,int>
+     * } $options
      */
     public function __construct(
         DataMidClient $client,
@@ -44,7 +62,9 @@ class DataMidReporter
         ?DeduplicatorInterface $deduplicator = null,
         ?DispatcherInterface $dispatcher = null,
         array $options = [],
-        ?callable $logger = null
+        ?callable $logger = null,
+        ?callable $sleeper = null,
+        ?callable $retryJitter = null
     ) {
         $this->client = $client;
         $this->eventFactory = $eventFactory;
@@ -55,6 +75,22 @@ class DataMidReporter
         $this->activeInterval = max(60, (int) ($options['active_interval'] ?? 600));
         $this->batchTimeout = max(1, min(120, (int) ($options['batch_timeout'] ?? 10)));
         $this->logger = $logger;
+        $this->transientRetryDelaysMs = $this->normalizeRetryDelays(
+            $options['transient_retry_delays_ms'] ?? [1000, 3000, 7000]
+        );
+        $this->sleeper = $sleeper ?? static function (int $delayMs): void {
+            if ($delayMs > 0) {
+                usleep($delayMs * 1000);
+            }
+        };
+        $this->retryJitter = $retryJitter ?? static function (int $delayMs): int {
+            if ($delayMs <= 0) {
+                return 0;
+            }
+
+            $spread = max(1, (int) floor($delayMs * 0.2));
+            return random_int(max(0, $delayMs - $spread), $delayMs + $spread);
+        };
     }
 
     public function isEnabled(): bool
@@ -413,7 +449,7 @@ class DataMidReporter
             }
 
             try {
-                $response = $this->client->reportEvent($event->payload());
+                $response = $this->reportEventWithTransientRetry($event);
                 if ($response->statusCode() !== 200) {
                     $this->deduplicator->release($lease);
                     $this->log('data-mid', 'Event report rejected', 'error', [
@@ -433,6 +469,60 @@ class DataMidReporter
                 ]);
             }
         });
+    }
+
+    /**
+     * Retry only short gateway-unavailable responses caused by a data-mid restart.
+     * The prepared payload keeps the same event ID, while every client call creates
+     * a fresh HMAC nonce and timestamp. This is not a durable Outbox replacement.
+     */
+    private function reportEventWithTransientRetry(PreparedEvent $event): HttpResponse
+    {
+        $attempt = 1;
+        while (true) {
+            $response = $this->client->reportEvent($event->payload());
+            $retryIndex = $attempt - 1;
+            if (!in_array($response->statusCode(), self::TRANSIENT_GATEWAY_STATUSES, true)
+                || !isset($this->transientRetryDelaysMs[$retryIndex])
+            ) {
+                return $response;
+            }
+
+            $delayMs = max(0, min(60000, (int) ($this->retryJitter)(
+                $this->transientRetryDelaysMs[$retryIndex]
+            )));
+            $this->log('data-mid-retry', 'Transient event report retry scheduled', 'warning', [
+                'event_type' => $event->eventType(),
+                'event_id' => $event->eventId(),
+                'status' => $response->statusCode(),
+                'attempt' => $attempt,
+                'next_attempt' => $attempt + 1,
+                'delay_ms' => $delayMs,
+            ]);
+            ($this->sleeper)($delayMs);
+            ++$attempt;
+        }
+    }
+
+    /**
+     * @param mixed $delays
+     * @return array<int, int>
+     */
+    private function normalizeRetryDelays($delays): array
+    {
+        if (!is_array($delays)) {
+            return [1000, 3000, 7000];
+        }
+
+        $normalized = [];
+        foreach (array_slice($delays, 0, 5) as $delay) {
+            if (!is_int($delay) && !is_float($delay) && !(is_string($delay) && is_numeric($delay))) {
+                continue;
+            }
+            $normalized[] = max(0, min(60000, (int) $delay));
+        }
+
+        return $normalized;
     }
 
     /** @param array<int, array<string, mixed>> $events */

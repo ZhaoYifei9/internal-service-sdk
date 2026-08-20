@@ -60,11 +60,16 @@ data-mid 事件字典中的日期时间字段在线上 Payload 中统一为 JSON
 `user.overdue.daily.batch_date` 只是国家当地业务日期，继续使用 `YYYY-MM-DD`。
 
 推荐业务入口使用 `DataMidReporter`：它统一命名事件、异步派发、生产端去重租约、失败释放和批量完整接收判断。
+单事件遇到 data-mid 重启窗口常见的 `502/503/504` 时，默认按约 1 秒、3 秒、7 秒（各带 20% 抖动）有限重试；
+同一次事件保持稳定 `event_id`，每次 HTTP 请求重新生成 HMAC Nonce 和签名。其他状态、低层 `reportEvent()` 与
+批量接口不自动重试。该能力只覆盖短暂网关不可用，调用方进程退出或长时间故障仍需未来 Outbox 才能保证不丢失。
 
 已有用户登录、历史接入或迁移补偿使用 `userAssetSynced()` 校准中台资产，不得补发 `user.registered`。其中
 `app_id` 始终是规则与统计使用的业务逻辑 App，实际安装包通过 `package_app_id` 传递，供设备和短链路由使用。
 `source_updated_at`、可选的 `registered_at` 与 `last_active_at` 必须是 Unix 秒时间戳；
 国家项目用 `CallableDispatcher` 适配协程，以 `DedupStoreInterface` 适配 Redis；SDK 自身不依赖具体框架或缓存实现。
+可通过 `DataMidReporter` 选项 `transient_retry_delays_ms` 覆盖等待序列，传空数组可关闭；测试可注入 Sleeper 与
+Jitter，生产默认使用毫秒 `usleep`，在已启用协程 Hook 的 Hyperf 调用方中不会阻塞业务请求线程。
 
 ## 内部管理端请求
 

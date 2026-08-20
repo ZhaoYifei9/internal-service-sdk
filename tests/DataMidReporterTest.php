@@ -37,16 +37,91 @@ final class DataMidReporterTest extends TestCase
 
     public function testRejectedEventReleasesLeaseAndLogsContext(): void
     {
-        $transport = new FakeTransport([new HttpResponse(503, '{"error":"busy"}')]);
+        $transport = new FakeTransport([new HttpResponse(422, '{"error":"invalid"}')]);
         $store = new MemoryDedupStore();
         $logs = [];
         $reporter = $this->reporter($transport, $store, $logs);
 
         $reporter->profileCompleted('42', '5001', 'test-phone');
 
+        self::assertCount(1, $transport->requests);
         self::assertSame([], $store->values);
         self::assertSame('Event report rejected', $logs[0]['message']);
-        self::assertSame(503, $logs[0]['context']['status']);
+        self::assertSame(422, $logs[0]['context']['status']);
+    }
+
+    public function testTransientGatewayFailuresRetryWithStableEventAndFreshSignatures(): void
+    {
+        $transport = new FakeTransport([
+            new HttpResponse(502, '{"error":"restarting"}'),
+            new HttpResponse(503, '{"error":"starting"}'),
+            new HttpResponse(200, '{"code":"OK"}'),
+        ]);
+        $store = new MemoryDedupStore();
+        $logs = [];
+        $sleeps = [];
+        $reporter = $this->reporter(
+            $transport,
+            $store,
+            $logs,
+            ['transient_retry_delays_ms' => [1000, 3000, 7000]],
+            static function (int $delayMs) use (&$sleeps): void {
+                $sleeps[] = $delayMs;
+            },
+            static function (int $delayMs): int {
+                return $delayMs;
+            }
+        );
+
+        $reporter->profileCompleted('42', '5001', 'test-phone');
+
+        self::assertCount(3, $transport->requests);
+        self::assertSame([1000, 3000], $sleeps);
+        self::assertSame(
+            array_fill(0, 2, 'Transient event report retry scheduled'),
+            array_column(array_slice($logs, 0, 2), 'message')
+        );
+        self::assertSame([502, 503], array_column(array_column(array_slice($logs, 0, 2), 'context'), 'status'));
+        self::assertCount(1, $store->values);
+
+        $payloads = array_map(static function (array $request): array {
+            return json_decode($request['body'], true);
+        }, $transport->requests);
+        self::assertCount(1, array_unique(array_column($payloads, 'event_id')));
+        self::assertCount(3, array_unique(array_map(static function (array $request): string {
+            return $request['headers']['X-Internal-Nonce'];
+        }, $transport->requests)));
+        self::assertCount(3, array_unique(array_map(static function (array $request): string {
+            return $request['headers']['X-Internal-Signature'];
+        }, $transport->requests)));
+    }
+
+    public function testExhaustedTransientGatewayRetriesReleaseLease(): void
+    {
+        $transport = new FakeTransport(array_fill(0, 4, new HttpResponse(504, '{"error":"starting"}')));
+        $store = new MemoryDedupStore();
+        $logs = [];
+        $sleeps = [];
+        $reporter = $this->reporter(
+            $transport,
+            $store,
+            $logs,
+            ['transient_retry_delays_ms' => [1, 3, 7]],
+            static function (int $delayMs) use (&$sleeps): void {
+                $sleeps[] = $delayMs;
+            },
+            static function (int $delayMs): int {
+                return $delayMs;
+            }
+        );
+
+        $reporter->profileCompleted('42', '5001', 'test-phone');
+
+        self::assertCount(4, $transport->requests);
+        self::assertSame([1, 3, 7], $sleeps);
+        self::assertSame([], $store->values);
+        self::assertSame('Event report rejected', $logs[3]['message']);
+        self::assertSame(504, $logs[3]['context']['status']);
     }
 
     public function testUserAssetSyncUsesNamedSdkContract(): void
@@ -88,6 +163,24 @@ final class DataMidReporterTest extends TestCase
         self::assertSame(7, $transport->requests[0]['timeout']);
     }
 
+    public function testBatchGatewayFailureIsNotRetried(): void
+    {
+        $transport = new FakeTransport([new HttpResponse(503, '{"error":"restarting"}')]);
+        $reporter = $this->reporter($transport, new MemoryDedupStore());
+
+        $ok = $reporter->overdueDailyBatchSync([[
+            'user_id' => '42',
+            'app_id' => '5001',
+            'phone' => 'test-phone',
+            'order_no' => 'ORDER-1',
+            'current_overdue_days' => 2,
+            'max_overdue_days' => 3,
+        ]], '2026-07-24');
+
+        self::assertFalse($ok);
+        self::assertCount(1, $transport->requests);
+    }
+
     public function testInvalidAsyncBatchIsRejectedBeforeDispatch(): void
     {
         $reporter = $this->reporter(new FakeTransport(), new MemoryDedupStore());
@@ -99,14 +192,27 @@ final class DataMidReporterTest extends TestCase
     /**
      * @param array<int, array<string, mixed>> $logs
      */
-    private function reporter(FakeTransport $transport, MemoryDedupStore $store, array &$logs = []): DataMidReporter
+    private function reporter(
+        FakeTransport $transport,
+        MemoryDedupStore $store,
+        array &$logs = [],
+        array $options = [],
+        ?callable $sleeper = null,
+        ?callable $retryJitter = null
+    ): DataMidReporter
     {
+        $nonce = 0;
         $client = new DataMidClient([
             'base_url' => 'http://data-mid',
             'country_code' => 'ng',
             'client_id' => 'country-api',
             'secret' => 'test-secret',
-        ], $transport);
+        ], $transport, static function (): int {
+            return 1784851200;
+        }, static function () use (&$nonce): string {
+            ++$nonce;
+            return 'request-nonce-' . $nonce;
+        });
         $factory = new EventFactory('ng', static function (): int {
             return 1784851200;
         }, static function (): string {
@@ -126,10 +232,12 @@ final class DataMidReporterTest extends TestCase
             $factory,
             $deduplicator,
             new InlineDispatcher(),
-            ['dedup_ttl' => 600, 'batch_timeout' => 7],
+            array_merge(['dedup_ttl' => 600, 'batch_timeout' => 7], $options),
             static function (string $channel, string $message, string $level, array $context) use (&$logs): void {
                 $logs[] = compact('channel', 'message', 'level', 'context');
-            }
+            },
+            $sleeper,
+            $retryJitter
         );
     }
 }
