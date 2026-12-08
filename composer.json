@@ -15,6 +15,7 @@
     "ext-json": "*"
   },
   "require-dev": {
+    "ext-openssl": "*",
     "phpunit/phpunit": "^9.6"
   },
   "autoload": {
@@ -28,6 +29,7 @@
     }
   },
   "suggest": {
+    "ext-openssl": "Required when using InternalHmacSecretCipher for AES-256-GCM.",
     "ext-swoole": "Required when using the default Swoole coroutine transport.",
     "guzzlehttp/guzzle": "Required when using GuzzleHttpTransport."
   },
