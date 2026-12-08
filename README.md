@@ -19,7 +19,7 @@ Secret 不得写入仓库或日志。
 包发布在 Packagist，可直接安装：
 
 ```bash
-composer require internal-services/service-sdk:^0.4
+composer require internal-services/service-sdk:^0.5
 ```
 
 ## data-mid
