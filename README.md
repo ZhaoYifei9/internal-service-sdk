@@ -3,8 +3,7 @@
 供各国家 PHP 业务项目复用的内部 HTTP 客户端，兼容 PHP 7.4。当前包含：
 
 - 固定九行 Canonical Request 的 `X-Internal-*` HMAC 签发、入站验签与 Secret 加解密；
-- data-mid 事件类型、稳定事件 ID、事件工厂、订单上下文脱敏、批量结果及高阶上报门面；
-- data-mid 单事件和批量事件 HTTP 上报；
+- data-mid 事件工厂、稳定 ID、订单上下文脱敏、单条与批量上报及回执判断；
 - service-notification FCM 设备注册；
 - toolbox-service 飞书 V2 告警、告警目录及旧自定义消息兜底；
 - AJ 设备与事件 DTO、JSON 客户端及可配置重试；
@@ -15,8 +14,6 @@
 Secret 不得写入仓库或日志。
 
 ## 安装
-
-包发布在 Packagist，可直接安装：
 
 ```bash
 composer require internal-services/service-sdk:^0.5
@@ -37,30 +34,30 @@ $client = new DataMidClient([
 ]);
 
 $events = new EventFactory('NG');
-$event = $events->applicationSubmitted(
-    '42',
-    '5001',
-    '业务手机号',
-    'ORDER-001',
-    'PRODUCT-01',
-    'Quick Loan'
-);
-
+$event = $events->applicationSubmitted('42', '5001', '业务手机号', 'ORDER-001', 'PRODUCT-01', 'Quick Loan');
 $response = $client->reportEvent($event->payload());
+$accepted = DataMidClient::isEventAccepted($response, $event->eventId());
 ```
 
-`EventFactory` 统一生成协议字段、事件时间、稳定 `event_id` 和生产端去重 Key；`EventType`、`EventId`、
-`OrderContext` 也可独立使用。`reportEvent()` 和 `reportBatch()` 返回 `HttpResponse`。需要推进批处理断点时使用
-`reportBatchResult()`，只有 `BatchReportResult::isComplete($expected)` 为 `true` 才表示全部接收。
+`EventFactory` 生成协议字段、时间和去重键。`EventType`、`EventId`、`OrderContext` 可独立使用。
+自定义 `event_id` 必须为 1–64 个 UTF-8 字符，禁止首尾空白和控制字符，保留原文。省略或传 `null` 才自动生成。
+重试应保存并复用原 ID 和原始载荷。单条 ID 非法、空批次或批内 ID 非法会在发送前抛出 `InvalidArgumentException`。
+
+`DataMidClient::reportEvent()` 和 `reportBatch()` 返回原始 `HttpResponse`。单条确认要求 HTTP 200、整数 `code=200`、
+`data.event_id` 与请求一致且状态为 `queued`、`pending` 或 `duplicate`。受理只代表已落库，后续处理仍可能失败。
+批处理断点仅在 `reportBatchResult($events)->isComplete(count($events))` 为真时推进。要同时满足 HTTP 200、
+整数 `code=200`、整数 `accepted` 与请求条数一致、整数 `rejected=0` 和 `errors=[]`。回执异常时保留断点。
+异步 `DataMidReporter::reportBatch()` 无返回值，部分失败通过注入的日志回调报告。需要逐条处理时使用低层接口。
+接收端先支持[回执契约](tests/fixtures/data-mid-receipts.json)，再升级调用方。业务冲突应检查原事件，避免盲目重发。
 
 data-mid 事件字典中的日期时间字段在线上 Payload 中统一为 JSON 整数 Unix 秒时间戳。命名工厂会把可选数组中
-纯数字形式的秒时间戳规范为整数，并拒绝无时区/带 Offset 日期字符串、浮点数和毫秒时间戳；
+纯数字形式的秒时间戳规范为整数，并拒绝无时区/带 Offset 日期字符串、浮点数和毫秒时间戳。
 `user.overdue.daily.batch_date` 只是国家当地业务日期，继续使用 `YYYY-MM-DD`。
 
-推荐业务入口使用 `DataMidReporter`：它统一命名事件、异步派发、生产端去重租约、失败释放和批量完整接收判断。
+`DataMidReporter` 仅在单事件确认后完成生产端去重，未确认时释放本次租约。
 单事件遇到 data-mid 重启窗口常见的 `502/503/504` 时，默认按约 1 秒、3 秒、7 秒（各带 20% 抖动）有限重试；
 同一次事件保持稳定 `event_id`，每次 HTTP 请求重新生成 HMAC Nonce 和签名。其他状态、低层 `reportEvent()` 与
-批量接口不自动重试。该能力只覆盖短暂网关不可用，调用方进程退出或长时间故障仍需未来 Outbox 才能保证不丢失。
+批量接口不自动重试。调用方进程退出或长期故障需要调用方自己的持久化 Outbox 和补偿机制。
 
 已有用户登录、历史接入或迁移补偿使用 `userAssetSynced()` 校准中台资产，不得补发 `user.registered`。其中
 `app_id` 始终是规则与统计使用的业务逻辑 App，实际安装包通过 `package_app_id` 传递，供设备和短链路由使用。
