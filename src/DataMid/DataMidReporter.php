@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Internal\ServiceSdk\DataMid;
 
-use InvalidArgumentException;
 use Internal\ServiceSdk\Http\HttpResponse;
 use Throwable;
 
@@ -132,21 +131,9 @@ class DataMidReporter
             return;
         }
 
-        foreach ($events as $index => $event) {
-            if (!is_array($event) || empty($event['phone'])) {
-                throw new InvalidArgumentException("Missing phone for batch event at index {$index}");
-            }
-        }
-
+        ReportInput::assertBatch($events);
         $this->dispatcher->dispatch(function () use ($events): void {
-            try {
-                $this->client->reportBatch($events);
-            } catch (Throwable $exception) {
-                $this->log('data-mid-batch', 'Batch report failed', 'error', [
-                    'error' => $exception->getMessage(),
-                    'count' => count($events),
-                ]);
-            }
+            $this->sendBatch($events, 'mixed', null);
         });
     }
 
@@ -450,11 +437,13 @@ class DataMidReporter
 
             try {
                 $response = $this->reportEventWithTransientRetry($event);
-                if ($response->statusCode() !== 200) {
+                if (!DataMidClient::isEventAccepted($response, $event->eventId())) {
                     $this->deduplicator->release($lease);
+                    $code = $response->json()['code'] ?? null;
                     $this->log('data-mid', 'Event report rejected', 'error', [
                         'event_type' => $event->eventType(),
                         'status' => $response->statusCode(),
+                        'business_code' => is_int($code) ? $code : null,
                     ]);
                     return;
                 }
@@ -464,8 +453,7 @@ class DataMidReporter
                 $this->deduplicator->release($lease);
                 $this->log('data-mid', 'Event report failed', 'error', [
                     'event_type' => $event->eventType(),
-                    'event_id' => $event->eventId(),
-                    'error' => $exception->getMessage(),
+                    'exception' => get_class($exception),
                 ]);
             }
         });
@@ -493,7 +481,6 @@ class DataMidReporter
             )));
             $this->log('data-mid-retry', 'Transient event report retry scheduled', 'warning', [
                 'event_type' => $event->eventType(),
-                'event_id' => $event->eventId(),
                 'status' => $response->statusCode(),
                 'attempt' => $attempt,
                 'next_attempt' => $attempt + 1,
@@ -528,8 +515,14 @@ class DataMidReporter
     /** @param array<int, array<string, mixed>> $events */
     protected function reportBatchSynchronously(array $events, string $eventType): bool
     {
+        return $this->sendBatch($events, $eventType, $this->batchTimeout);
+    }
+
+    /** @param array<int, array<string, mixed>> $events */
+    private function sendBatch(array $events, string $eventType, ?int $timeout): bool
+    {
         try {
-            $result = $this->client->reportBatchResult($events, $this->batchTimeout);
+            $result = $this->client->reportBatchResult($events, $timeout);
             if ($result->isComplete(count($events))) {
                 return true;
             }
@@ -540,14 +533,13 @@ class DataMidReporter
                 'expected' => count($events),
                 'accepted' => $result->accepted(),
                 'rejected' => $result->rejected(),
-                'first_error' => $result->firstError(),
             ]);
             return false;
         } catch (Throwable $exception) {
             $this->log('data-mid-batch', 'Batch report failed', 'error', [
                 'event_type' => $eventType,
                 'count' => count($events),
-                'error' => $exception->getMessage(),
+                'exception' => get_class($exception),
             ]);
             return false;
         }

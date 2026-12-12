@@ -1,0 +1,28 @@
+{
+    "event_id": "event-1",
+    "single": {
+        "queued": {"http": 200, "body": {"code": 200, "data": {"event_id": "event-1", "status": "queued", "log_id": 1, "shard": 0, "queue": "event_shard_00"}}, "confirmed": true},
+        "pending": {"http": 200, "body": {"code": 200, "data": {"event_id": "event-1", "status": "pending", "log_id": 1, "shard": 0, "queue": "event_shard_00"}}, "confirmed": true},
+        "duplicate": {"http": 200, "body": {"code": 200, "data": {"event_id": "event-1", "status": "duplicate"}}, "confirmed": true},
+        "http_error": {"http": 500, "body": {"code": 200, "data": {"event_id": "event-1", "status": "queued"}}, "confirmed": false},
+        "business_error": {"http": 200, "body": {"code": 500, "data": {"event_id": "event-1", "status": "queued"}}, "confirmed": false},
+        "conflict": {"http": 409, "body": {"code": 409}, "confirmed": false},
+        "string_code": {"http": 200, "body": {"code": "200", "data": {"event_id": "event-1", "status": "queued"}}, "confirmed": false},
+        "no_status": {"http": 200, "body": {"code": 200, "data": {"event_id": "event-1"}}, "confirmed": false},
+        "unknown_status": {"http": 200, "body": {"code": 200, "data": {"event_id": "event-1", "status": "accepted"}}, "confirmed": false},
+        "wrong_event": {"http": 200, "body": {"code": 200, "data": {"event_id": "event-2", "status": "duplicate"}}, "confirmed": false}
+    },
+    "batch_count": 2,
+    "batch": {
+        "complete": {"http": 200, "body": {"code": 200, "data": {"accepted": 2, "rejected": 0, "errors": []}}, "confirmed": true},
+        "partial": {"http": 200, "body": {"code": 200, "data": {"accepted": 1, "rejected": 1, "errors": [{"event_id": "event-2", "index": 1, "code": 409, "error": "conflict"}]}}, "confirmed": false},
+        "business_error": {"http": 200, "body": {"code": 500, "data": {"accepted": 2, "rejected": 0, "errors": []}}, "confirmed": false},
+        "missing_code": {"http": 200, "body": {"data": {"accepted": 2, "rejected": 0, "errors": []}}, "confirmed": false},
+        "count_mismatch": {"http": 200, "body": {"code": 200, "data": {"accepted": 1, "rejected": 0, "errors": []}}, "confirmed": false},
+        "string_count": {"http": 200, "body": {"code": 200, "data": {"accepted": "2", "rejected": 0, "errors": []}}, "confirmed": false},
+        "boolean_count": {"http": 200, "body": {"code": 200, "data": {"accepted": 2, "rejected": false, "errors": []}}, "confirmed": false},
+        "missing_errors": {"http": 200, "body": {"code": 200, "data": {"accepted": 2, "rejected": 0}}, "confirmed": false},
+        "object_errors": {"http": 200, "body": {"code": 200, "data": {"accepted": 2, "rejected": 0, "errors": {}}}, "confirmed": false},
+        "contradictory_errors": {"http": 200, "body": {"code": 200, "data": {"accepted": 2, "rejected": 0, "errors": [{"event_id": "event-2", "error": "invalid"}]}}, "confirmed": false}
+    }
+}

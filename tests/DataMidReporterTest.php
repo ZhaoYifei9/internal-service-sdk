@@ -8,6 +8,8 @@ use InvalidArgumentException;
 use Internal\ServiceSdk\DataMid\DataMidClient;
 use Internal\ServiceSdk\DataMid\DataMidReporter;
 use Internal\ServiceSdk\DataMid\EventFactory;
+use Internal\ServiceSdk\DataMid\EventId;
+use Internal\ServiceSdk\DataMid\EventType;
 use Internal\ServiceSdk\DataMid\InlineDispatcher;
 use Internal\ServiceSdk\DataMid\ProducerDeduplicator;
 use Internal\ServiceSdk\Http\HttpResponse;
@@ -17,7 +19,8 @@ final class DataMidReporterTest extends TestCase
 {
     public function testNamedEventUsesSharedDispatchAndDedupLifecycle(): void
     {
-        $transport = new FakeTransport([new HttpResponse(200, '{"code":"OK"}')]);
+        $id = EventId::business('NG', '5001', '42', EventType::USER_REGISTERED);
+        $transport = new FakeTransport([$this->accepted($id)]);
         $store = new MemoryDedupStore();
         $reporter = $this->reporter($transport, $store);
 
@@ -55,7 +58,7 @@ final class DataMidReporterTest extends TestCase
         $transport = new FakeTransport([
             new HttpResponse(502, '{"error":"restarting"}'),
             new HttpResponse(503, '{"error":"starting"}'),
-            new HttpResponse(200, '{"code":"OK"}'),
+            $this->accepted(EventId::business('NG', '5001', '42', EventType::USER_PROFILE_COMPLETED), 'duplicate'),
         ]);
         $store = new MemoryDedupStore();
         $logs = [];
@@ -83,6 +86,7 @@ final class DataMidReporterTest extends TestCase
         );
         self::assertSame([502, 503], array_column(array_column(array_slice($logs, 0, 2), 'context'), 'status'));
         self::assertCount(1, $store->values);
+        self::assertSame('done', reset($store->values)[0]);
 
         $payloads = array_map(static function (array $request): array {
             return json_decode($request['body'], true);
@@ -126,8 +130,10 @@ final class DataMidReporterTest extends TestCase
 
     public function testUserAssetSyncUsesNamedSdkContract(): void
     {
-        $transport = new FakeTransport([new HttpResponse(200, '{"code":"OK"}')]);
-        $reporter = $this->reporter($transport, new MemoryDedupStore());
+        $id = EventId::business('NG', '5001', '42', EventType::USER_ASSET_SYNCED, [1784851100, 'LOGIN', '5002', '']);
+        $transport = new FakeTransport([$this->accepted($id)]);
+        $store = new MemoryDedupStore();
+        $reporter = $this->reporter($transport, $store);
 
         $reporter->userAssetSynced('42', '5001', 'test-phone', [
             'package_app_id' => '5002',
@@ -136,6 +142,7 @@ final class DataMidReporterTest extends TestCase
         ]);
 
         $payload = json_decode($transport->requests[0]['body'], true);
+        self::assertSame('done', reset($store->values)[0]);
         self::assertSame('user.asset.synced', $payload['event_type']);
         self::assertSame('5001', $payload['app_id']);
         self::assertSame('5002', $payload['data']['package_app_id']);
@@ -146,7 +153,7 @@ final class DataMidReporterTest extends TestCase
     {
         $transport = new FakeTransport([new HttpResponse(
             200,
-            '{"data":{"accepted":1,"rejected":0}}'
+            '{"code":200,"data":{"accepted":1,"rejected":0,"errors":[]}}'
         )]);
         $reporter = $this->reporter($transport, new MemoryDedupStore());
 
@@ -187,6 +194,111 @@ final class DataMidReporterTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $reporter->reportBatch([['event_type' => 'custom']]);
+    }
+
+    public function testOnlyConfirmedSingleReceiptsSuppressFurtherAttempts(): void
+    {
+        $fixtures = $this->receipts();
+        foreach ($fixtures->single as $name => $case) {
+            $response = new HttpResponse($case->http, json_encode($case->body, JSON_THROW_ON_ERROR));
+            $transport = new FakeTransport([$response, $this->accepted($fixtures->event_id)]);
+            $store = new MemoryDedupStore();
+            $reporter = $this->reporter($transport, $store);
+            $reporter->report('custom', '42', '5001', 'test-phone', [], $fixtures->event_id, 600);
+            self::assertSame($case->confirmed, $store->values !== [], $name);
+            $reporter->report('custom', '42', '5001', 'test-phone', [], $fixtures->event_id, 600);
+            self::assertCount($case->confirmed ? 1 : 2, $transport->requests, $name);
+            self::assertSame('done', reset($store->values)[0], $name);
+        }
+    }
+
+    public function testMalformedAndRejectedResponsesReleaseTheLeaseWithoutLoggingPayloads(): void
+    {
+        foreach (['not-json', '{}', '{"code":400,"message":"private"}', '{"code":200,"data":false}'] as $body) {
+            $transport = new FakeTransport([new HttpResponse(200, $body)]);
+            $store = new MemoryDedupStore();
+            $logs = [];
+            $this->reporter($transport, $store, $logs)->report('custom', '42', '5001', 'test-phone', [], 'private-id', 600);
+            self::assertSame([], $store->values);
+            self::assertCount(1, $transport->requests);
+            self::assertSame('error', $logs[0]['level']);
+            self::assertStringNotContainsString('private', json_encode($logs));
+        }
+    }
+
+    public function testFailedRetryReleasesLeaseAndRedactsErrorDetails(): void
+    {
+        $transport = new FakeTransport([new HttpResponse(503)]);
+        $store = new MemoryDedupStore();
+        $logs = [];
+        $reporter = $this->reporter($transport, $store, $logs, [], static function (): void {
+            throw new \RuntimeException('private details');
+        });
+
+        $reporter->report('custom', '42', '5001', 'test-phone', [], 'private-id', 600);
+        self::assertSame([], $store->values);
+        self::assertCount(1, $transport->requests);
+        self::assertSame(\RuntimeException::class, $logs[1]['context']['exception']);
+        self::assertStringNotContainsString('private', json_encode($logs));
+    }
+
+    public function testAsyncAndCheckpointBatchesShareStrictConfirmationAndNeverRetry(): void
+    {
+        $fixtures = $this->receipts();
+        $events = [
+            ['phone' => 'test-phone', 'event_id' => 'event-1', 'order_no' => 'A'],
+            ['phone' => 'test-phone', 'event_id' => 'event-2', 'order_no' => 'B'],
+        ];
+        self::assertSame($fixtures->batch_count, count($events));
+        foreach ($fixtures->batch as $name => $case) {
+            $response = new HttpResponse($case->http, json_encode($case->body, JSON_THROW_ON_ERROR));
+            $transport = new FakeTransport([$response, $response]);
+            $logs = [];
+            $reporter = $this->reporter($transport, new MemoryDedupStore(), $logs);
+            $reporter->reportBatch($events);
+            self::assertCount($case->confirmed ? 0 : 1, $logs, $name);
+            self::assertSame($case->confirmed, $reporter->overdueDailyBatchSync($events, '2026-07-24'), $name);
+            self::assertCount(2, $transport->requests, $name);
+            self::assertSame([10, 7], array_column($transport->requests, 'timeout'));
+            if ($name === 'partial') {
+                self::assertSame(1, $logs[0]['context']['rejected']);
+                self::assertSame('error', $logs[0]['level']);
+                self::assertStringNotContainsString('conflict', json_encode($logs));
+                self::assertStringNotContainsString('test-phone', json_encode($logs));
+            }
+        }
+    }
+
+    public function testInvalidIdIsRejectedBeforeTakingALeaseOrDispatching(): void
+    {
+        $transport = new FakeTransport();
+        $store = new MemoryDedupStore();
+        $reporter = $this->reporter($transport, $store);
+        $id = str_repeat('x', 65);
+        try {
+            $reporter->report('custom', '42', '5001', 'test-phone', [], $id, 600);
+            self::fail('Invalid custom event was dispatched');
+        } catch (InvalidArgumentException $e) {
+            self::assertSame([], $store->values);
+        }
+        try {
+            $reporter->reportBatch([['event_id' => $id, 'phone' => 'test-phone']]);
+            self::fail('Invalid batch was dispatched');
+        } catch (InvalidArgumentException $e) {
+            self::assertSame([], $transport->requests);
+        }
+    }
+
+    private function receipts(): object
+    {
+        return json_decode(file_get_contents(__DIR__ . '/fixtures/data-mid-receipts.json'), false, 512, JSON_THROW_ON_ERROR);
+    }
+
+    private function accepted(string $eventId, string $status = 'queued'): HttpResponse
+    {
+        return new HttpResponse(200, json_encode([
+            'code' => 200, 'data' => ['event_id' => $eventId, 'status' => $status],
+        ], JSON_THROW_ON_ERROR));
     }
 
     /**

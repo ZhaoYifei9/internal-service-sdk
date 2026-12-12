@@ -26,20 +26,23 @@ final class BatchReportResult
 
     public static function fromHttpResponse(HttpResponse $response): self
     {
-        $decoded = $response->json();
-        $data = isset($decoded['data']) && is_array($decoded['data'])
-            ? $decoded['data']
-            : [];
-        $accepted = (int) ($data['accepted'] ?? -1);
-        $rejected = (int) ($data['rejected'] ?? -1);
-        $firstError = '';
-        $errors = isset($data['errors']) && is_array($data['errors']) ? $data['errors'] : [];
-        $first = isset($errors[0]) && is_array($errors[0]) ? $errors[0] : [];
-        if (!empty($first['error'])) {
-            $firstError = (string) $first['error'];
+        // Preserve the distinction between an empty error list [] and a malformed object {}.
+        $body = json_decode($response->body());
+        $data = $body->data ?? null;
+        if (($body->code ?? null) !== 200
+            || !is_int($data->accepted ?? null) || $data->accepted < 0
+            || !is_int($data->rejected ?? null) || $data->rejected < 0
+            || !is_array($data->errors ?? null) || count($data->errors) !== $data->rejected
+        ) {
+            return new self($response->statusCode(), -1, -1);
+        }
+        foreach ($data->errors as $error) {
+            if (!is_string($error->event_id ?? null) || !is_string($error->error ?? null) || $error->error === '') {
+                return new self($response->statusCode(), -1, -1);
+            }
         }
 
-        return new self($response->statusCode(), $accepted, $rejected, $firstError);
+        return new self($response->statusCode(), $data->accepted, $data->rejected, $data->errors[0]->error ?? '');
     }
 
     public function statusCode(): int
@@ -64,8 +67,10 @@ final class BatchReportResult
 
     public function isComplete(int $expected): bool
     {
-        return $this->statusCode === 200
+        return $expected > 0
+            && $this->statusCode === 200
             && $this->accepted === $expected
-            && $this->rejected === 0;
+            && $this->rejected === 0
+            && $this->firstError === '';
     }
 }
