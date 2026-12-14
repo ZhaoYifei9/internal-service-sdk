@@ -51,12 +51,13 @@ final class DataMidClientTest extends TestCase
 
     public function testBatchAddsCountryAndUsesRequestedTimeout(): void
     {
-        $transport = new FakeTransport([new HttpResponse(200, '{"data":{"accepted":1,"rejected":0}}')]);
+        $transport = new FakeTransport([new HttpResponse(200, '{"code":200,"data":{"accepted":1,"rejected":0,"errors":[]}}')]);
         $client = $this->client($transport);
 
-        $client->reportBatch([[
+        $client->reportBatch([3 => [
             'event_type' => 'user.overdue.daily',
             'phone' => 'test-phone',
+            'event_id' => 'event-1',
         ]], 12);
 
         self::assertSame(12, $transport->requests[0]['timeout']);
@@ -67,12 +68,13 @@ final class DataMidClientTest extends TestCase
     {
         $transport = new FakeTransport([new HttpResponse(
             200,
-            '{"data":{"accepted":0,"rejected":1,"errors":[{"error":"invalid app"}]}}'
+            '{"code":200,"data":{"accepted":0,"rejected":1,"errors":[{"event_id":"event-1","error":"invalid app"}]}}'
         )]);
 
         $result = $this->client($transport)->reportBatchResult([[
             'event_type' => EventType::USER_OVERDUE_DAILY,
             'phone' => 'test-phone',
+            'event_id' => 'event-1',
         ]]);
 
         self::assertFalse($result->isComplete(1));
@@ -86,6 +88,51 @@ final class DataMidClientTest extends TestCase
         $this->client(new FakeTransport())->reportBatch([[
             'event_type' => 'user.overdue.daily',
         ]]);
+    }
+
+    public function testEventIdBoundariesAreEnforcedBeforeSendingWithoutRewriting(): void
+    {
+        $transport = new FakeTransport();
+        $client = $this->client($transport);
+        foreach ([
+            null, 1, [], '', '  ', ' id', 'id ', "id\n", "bad\0id", "id\u{0080}", "id\u{3000}", "\xff", str_repeat('字', 65),
+        ] as $id) {
+            $event = ['phone' => 'test-phone', 'event_id' => $id];
+            try {
+                $client->reportEvent($event);
+                self::fail('Unexpectedly sent an invalid event');
+            } catch (InvalidArgumentException $e) {
+                self::assertSame([], $transport->requests);
+            }
+            try {
+                $client->reportBatch([['phone' => 'test-phone', 'event_id' => 'valid'], $event]);
+                self::fail('Unexpectedly sent an invalid batch');
+            } catch (InvalidArgumentException $e) {
+                self::assertSame([], $transport->requests);
+            }
+        }
+
+        $id = str_repeat('字', 64);
+        $client->reportEvent(['event_id' => $id]);
+        self::assertSame($id, json_decode($transport->requests[0]['body'], true)['event_id']);
+    }
+
+    public function testInvalidOrCoercedReceiptIdsCannotMatch(): void
+    {
+        self::assertFalse(DataMidClient::isEventAccepted(
+            new HttpResponse(200, '{"code":200,"data":{"status":"queued","event_id":""}}'),
+            ''
+        ));
+        self::assertFalse(DataMidClient::isEventAccepted(
+            new HttpResponse(200, '{"code":200,"data":{"status":"queued","event_id":123}}'),
+            '123'
+        ));
+    }
+
+    public function testEmptyBatchCannotCreateACheckpoint(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->client(new FakeTransport())->reportBatchResult([]);
     }
 
     private function client(FakeTransport $transport): DataMidClient

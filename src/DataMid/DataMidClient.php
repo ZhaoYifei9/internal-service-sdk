@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Internal\ServiceSdk\DataMid;
 
-use InvalidArgumentException;
 use Internal\ServiceSdk\Http\HttpResponse;
 use Internal\ServiceSdk\Http\SignedJsonClient;
 use Internal\ServiceSdk\Http\TransportInterface;
@@ -43,22 +42,34 @@ final class DataMidClient
     /** @param array<string, mixed> $event */
     public function reportEvent(array $event, ?int $timeout = null): HttpResponse
     {
+        ReportInput::assertEventId($event['event_id'] ?? null);
         $event['country_code'] = $event['country_code'] ?? $this->countryCode;
 
         return $this->http->request('POST', '/report/event', $event, $timeout);
     }
 
+    /** Confirm durable receipt of this exact event, independently of processing success. */
+    public static function isEventAccepted(HttpResponse $response, string $eventId): bool
+    {
+        $body = $response->json();
+
+        return $response->statusCode() === 200
+            && ReportInput::validEventId($eventId)
+            && ($body['code'] ?? null) === 200
+            && ($body['data']['event_id'] ?? null) === $eventId
+            && in_array($body['data']['status'] ?? null, ['queued', 'pending', 'duplicate'], true);
+    }
+
     /** @param array<int, array<string, mixed>> $events */
     public function reportBatch(array $events, ?int $timeout = null): HttpResponse
     {
+        ReportInput::assertBatch($events);
         foreach ($events as $index => $event) {
-            if (!is_array($event) || empty($event['phone'])) {
-                throw new InvalidArgumentException("Missing phone for batch event at index {$index}");
-            }
             $events[$index]['country_code'] = $event['country_code'] ?? $this->countryCode;
         }
 
-        return $this->http->request('POST', '/report/batch', $events, $timeout);
+        // A filtered PHP array can have gaps. Send a JSON list with zero-based error indexes.
+        return $this->http->request('POST', '/report/batch', array_values($events), $timeout);
     }
 
     /** @param array<int, array<string, mixed>> $events */

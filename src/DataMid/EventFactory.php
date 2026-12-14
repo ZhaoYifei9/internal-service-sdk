@@ -50,7 +50,7 @@ final class EventFactory
         ?int $occurredAt = null
     ): PreparedEvent {
         $occurredAt = $occurredAt ?? $this->now();
-        if ($eventId === null || $eventId === '') {
+        if ($eventId === null) {
             $eventId = EventId::business(
                 $this->countryCode,
                 $appId,
@@ -59,6 +59,8 @@ final class EventFactory
                 [$occurredAt, (string) ($this->nonceFactory)()]
             );
         }
+
+        ReportInput::assertEventId($eventId);
 
         return new PreparedEvent([
             'event_type' => $eventType,
