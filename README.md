@@ -15,8 +15,10 @@ Secret 不得写入仓库或日志。
 
 ## 安装
 
+从 Packagist 安装。使用 `^0.5` 的项目需要显式更新版本约束，并将更新后的 `composer.lock` 一并提交。
+
 ```bash
-composer require internal-services/service-sdk:^0.5
+composer require 'internal-services/service-sdk:^0.6'
 ```
 
 ## data-mid
