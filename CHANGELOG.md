@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 - 2026-12-19
+
+- 增加信贷评级事实（首贷、复贷等级及各自可空的模型分）的构造、签名与同步回执核对，先部署接收端 `/report/risk-level`，再升级信贷调用方。
+- 新增[匿名安装事实](README.md#data-mid)构造与签名上报，独立校验载荷和对应回执，不改变业务事件、鉴权和依赖。接收端须先支持 `/report/acquisition`。
+
 ## 0.6.0 - 2026-12-14
 
 - data-mid 上报只在[回执契约](README.md#data-mid)明确确认后完成去重或推进断点。新增 `DataMidClient::isEventAccepted()`，低层接口仍返回原始响应。
