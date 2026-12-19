@@ -10,17 +10,17 @@
 
 ## 安装
 
-从 Packagist 安装。使用 `^0.5` 的项目需要显式更新版本约束，并将更新后的 `composer.lock` 一并提交。
+从 Packagist 安装。安装观测与信贷评级接口从 `0.6.1` 起提供。使用 `^0.5` 的项目需显式更新版本约束；已锁定 `0.6.0` 的项目仅执行 `composer install` 不会升级。维护 `composer.lock` 的项目需一并提交更新后的锁文件。
 
 ```bash
-composer require 'internal-services/service-sdk:^0.6'
+composer require 'internal-services/service-sdk:^0.6.1'
 ```
 
 ## data-mid
 
-信贷写入评级后用 `RiskLevelEvent::make($country, $app, $user, $sourceId, $ratedAt, $level, $reLoanLevel, $firstLoanScore, $reLoanScore)` 构造[评级事实](tests/fixtures/risk-level-v1.json)，再由异步队列调用 `DataMidClient::reportRiskLevel($event)`，需先部署接收端并授权对应国家的信贷 Client。使用业务 App、贷超账号、信贷评级行 ID 和落库 Unix 秒；首贷和复贷可单独为空。两项模型分可选，建议传入原始十进制字符串以保留精度，零分保留，缺失或非数值转为 `null`。不传测试分、手机号或证件。重试保持原事件，不触发营销。`0.6.0` 不含此接口。
+信贷写入评级后用 `RiskLevelEvent::make($country, $app, $user, $sourceId, $ratedAt, $level, $reLoanLevel, $firstLoanScore, $reLoanScore)` 构造[评级事实](tests/fixtures/risk-level-v1.json)，再由异步队列调用 `DataMidClient::reportRiskLevel($event)`，需先部署接收端并授权对应国家的信贷 Client。使用业务 App、贷超账号、信贷评级行 ID 和落库 Unix 秒；首贷和复贷可单独为空。两项模型分可选，建议传入原始十进制字符串以保留精度，零分保留，缺失或非数值转为 `null`。不传测试分、手机号或证件。重试保持原事件，不触发营销。
 
-匿名上报需要包含以下接口的新版本，`0.6.0` 尚不支持。用 `AcquisitionEvent::make($country, $app, $package, $uuid, $fact)` 构造[独立载荷](tests/fixtures/acquisition-v1.json)，
+匿名上报用 `AcquisitionEvent::make($country, $app, $package, $uuid, $fact)` 构造[独立载荷](tests/fixtures/acquisition-v1.json)，
 由调用方在异步队列执行 `DataMidClient::reportAcquisition($event)`。先部署接收端，再升级本包和调用方。
 打开传 `opened_at`（Unix 秒）、`platform` 与可选设备字段（整数版本会规范成字符串）；查号传 `checked_at`（Unix 秒）和布尔 `account_exists`。
 不传手机号或账号，原包和业务包分开。按事件类型、国家、原包、规范化安装标识生成稳定 ID。
