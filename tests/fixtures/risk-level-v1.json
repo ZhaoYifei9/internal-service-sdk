@@ -1,0 +1,11 @@
+{
+    "event_id": "6a9b7ce2cdb7130553c4a5a9759bf2bd1287ceb178db5b780ef11102e9ebed6c",
+    "event_type": "user.risk_level.updated",
+    "country_code": "ET",
+    "app_id": "602",
+    "user_id": "73",
+    "source_id": "607",
+    "rated_at": 1797566410,
+    "level": "B",
+    "re_loan_level": "A+"
+}

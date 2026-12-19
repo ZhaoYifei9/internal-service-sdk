@@ -18,6 +18,8 @@ composer require 'internal-services/service-sdk:^0.6'
 
 ## data-mid
 
+信贷写入评级后用 `RiskLevelEvent::make($country, $app, $user, $sourceId, $ratedAt, $level, $reLoanLevel)` 构造[评级事实](tests/fixtures/risk-level-v1.json)，再由异步队列调用 `DataMidClient::reportRiskLevel($event)`，需先部署接收端并授权对应国家的信贷 Client。使用业务 App、贷超账号、信贷评级行 ID 和落库 Unix 秒；首贷和复贷可单独为空。重试保持原事件，不带手机号、证件或分数，不触发营销。`0.6.0` 不含此接口。
+
 匿名上报需要包含以下接口的新版本，`0.6.0` 尚不支持。用 `AcquisitionEvent::make($country, $app, $package, $uuid, $fact)` 构造[独立载荷](tests/fixtures/acquisition-v1.json)，
 由调用方在异步队列执行 `DataMidClient::reportAcquisition($event)`。先部署接收端，再升级本包和调用方。
 打开传 `opened_at`（Unix 秒）、`platform` 与可选设备字段（整数版本会规范成字符串）；查号传 `checked_at`（Unix 秒）和布尔 `account_exists`。

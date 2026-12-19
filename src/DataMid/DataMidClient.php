@@ -43,7 +43,20 @@ final class DataMidClient
     public function reportAcquisition(array $event, int $timeout = 5): bool
     {
         AcquisitionEvent::validate($event, $this->countryCode);
-        $response = $this->http->request('POST', '/report/acquisition', $event, $timeout);
+        return $this->reportFact('/report/acquisition', $event, $timeout);
+    }
+
+    /** 直接上报信贷库已保存的评级，不经过手机号事件和触达流程。 */
+    public function reportRiskLevel(array $event, int $timeout = 5): bool
+    {
+        RiskLevelEvent::validate($event, $this->countryCode);
+        return $this->reportFact('/report/risk-level', $event, $timeout);
+    }
+
+    /** 严格核对同步落库回执，不能将普通事件的排队成功当成统计事实已保存。 */
+    private function reportFact(string $path, array $event, int $timeout): bool
+    {
+        $response = $this->http->request('POST', $path, $event, $timeout);
         $body = $response->json();
 
         return $response->statusCode() === 200
