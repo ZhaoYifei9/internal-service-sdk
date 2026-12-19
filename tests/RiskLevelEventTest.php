@@ -14,7 +14,7 @@ final class RiskLevelEventTest extends TestCase
 {
     public function testCreditFactsOnlyAcceptMatchingDurableReceipts(): void
     {
-        $event = RiskLevelEvent::make('et', '602', '73', '607', 1797566410, ' b ', 'a+');
+        $event = RiskLevelEvent::make('et', '602', '73', '607', 1797566410, ' b ', 'a+', '0.12345678901234', 0);
         self::assertSame(json_decode(file_get_contents(__DIR__ . '/fixtures/risk-level-v1.json'), true), $event);
         $id = $event['event_id'];
         $transport = new FakeTransport(array_map(static function (array $case): HttpResponse {
@@ -38,6 +38,8 @@ final class RiskLevelEventTest extends TestCase
         self::assertSame($event, json_decode($request['body'], true));
         self::assertNotEmpty($request['headers']['X-Internal-Signature']);
         foreach ([
+            ['first_loan_score' => false], ['first_loan_score' => '1 2'], ['re_loan_score' => 0],
+            ['re_loan_score' => str_repeat('1', 65)], ['score_test' => '1'], ['first_loan_score' => '0.1 '],
             ['phone' => 'forbidden'], ['score' => 10], ['event_id' => 'wrong'], ['app_id' => '000'],
             ['source_id' => '608'], ['country_code' => 'ZA'], ['user_id' => true], ['rated_at' => 1797566410000],
             ['level' => 'D/'], ['level' => '', 're_loan_level' => ''], ['re_loan_level' => null],
@@ -48,6 +50,25 @@ final class RiskLevelEventTest extends TestCase
             } catch (InvalidArgumentException $e) {
                 self::assertCount(6, $transport->requests);
             }
+        }
+    }
+
+    public function testScoresKeepPrecisionAndDoNotChangeSourceIdentity(): void
+    {
+        $args = ['BD', '602', '73', '607', 1797566410, 'B', ''];
+        $empty = RiskLevelEvent::make(...$args);
+        self::assertNull($empty['first_loan_score']);
+        self::assertNull($empty['re_loan_score']);
+        RiskLevelEvent::validate($empty, 'BD');
+        foreach ([
+            [' 0.012345678901234500 ', '0.012345678901234500'], [0, '0'], ['0', '0'], [0.75, '0.75'],
+            [1.25e-7, '1.25E-7'], ['', null], ['invalid', null], [false, null], [INF, null], [[], null],
+        ] as [$value, $expected]) {
+            $event = RiskLevelEvent::make(...array_merge($args, [$value, '0.600']));
+            self::assertSame($empty['event_id'], $event['event_id']);
+            self::assertSame($expected, $event['first_loan_score']);
+            self::assertSame('0.600', $event['re_loan_score']);
+            RiskLevelEvent::validate($event, 'BD');
         }
     }
 

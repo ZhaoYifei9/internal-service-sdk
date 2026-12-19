@@ -7,5 +7,7 @@
     "source_id": "607",
     "rated_at": 1797566410,
     "level": "B",
-    "re_loan_level": "A+"
+    "re_loan_level": "A+",
+    "first_loan_score": "0.12345678901234",
+    "re_loan_score": "0"
 }
