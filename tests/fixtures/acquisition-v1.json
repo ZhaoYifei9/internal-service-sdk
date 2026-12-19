@@ -1,0 +1,29 @@
+[
+    {
+        "event_id": "add12618042eea64d3d1a42153e982055dd17be4d958c8c94b71ac63d879fd17",
+        "event_type": "app.first_open",
+        "country_code": "ET",
+        "app_id": "602",
+        "package_app_id": "601",
+        "install_uuid": "11111111-2222-4333-a444-555555555555",
+        "opened_at": 1784347200,
+        "platform": "ANDROID",
+        "app_version": "1.0.5",
+        "brand": "Example",
+        "model": "Example 1",
+        "os_version": "12",
+        "sdk_version": "31",
+        "language": "en",
+        "timezone": "Africa/Addis_Ababa"
+    },
+    {
+        "event_id": "2dc625f7e74de1629fa92ee675998e30fd302d52742268a58bce21bfe9846685",
+        "event_type": "auth.phone_checked",
+        "country_code": "ET",
+        "app_id": "602",
+        "package_app_id": "601",
+        "install_uuid": "11111111-2222-4333-a444-555555555555",
+        "checked_at": 1784347235,
+        "account_exists": false
+    }
+]

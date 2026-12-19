@@ -1,17 +1,12 @@
 # Internal Service SDK
 
-供各国家 PHP 业务项目复用的内部 HTTP 客户端，兼容 PHP 7.4。当前包含：
+供各国家 PHP 业务项目复用，兼容 PHP 7.4。提供以下能力：
 
-- 固定九行 Canonical Request 的 `X-Internal-*` HMAC 签发、入站验签与 Secret 加解密；
-- data-mid 事件工厂、稳定 ID、订单上下文脱敏、单条与批量上报及回执判断；
-- service-notification FCM 设备注册；
-- toolbox-service 飞书 V2 告警、告警目录及旧自定义消息兜底；
-- AJ 设备与事件 DTO、JSON 客户端及可配置重试；
-- 支持服务身份与 Toolbox Actor/Scopes 的原始 Signed HTTP 请求；
-- 可替换的 `TransportInterface`，以及可选 Swoole、Guzzle Transport。
+- 固定九行 HMAC、Secret 加解密和携带 Toolbox Actor/Scopes 的 Signed HTTP 请求；
+- data-mid 事件工厂、匿名投放统计、订单脱敏与回执判断，通知设备注册及飞书 V2 告警；
+- AJ 设备与事件 DTO、JSON 客户端和有限重试。可注入 TransportInterface，支持 Swoole 和 Guzzle。
 
-包不读取环境变量、不访问 Redis 或数据库。调用方注入调度器、存储和运行配置，并提供告警 ID 与业务 Payload。
-Secret 不得写入仓库或日志。
+不读环境变量，不访问 Redis 或数据库。调用方注入调度器、存储和配置，提供告警 ID 和载荷。Secret 禁止入库或记日志。
 
 ## 安装
 
@@ -22,6 +17,12 @@ composer require 'internal-services/service-sdk:^0.6'
 ```
 
 ## data-mid
+
+匿名上报需要包含以下接口的新版本，`0.6.0` 尚不支持。用 `AcquisitionEvent::make($country, $app, $package, $uuid, $fact)` 构造[独立载荷](tests/fixtures/acquisition-v1.json)，
+由调用方在异步队列执行 `DataMidClient::reportAcquisition($event)`。先部署接收端，再升级本包和调用方。
+打开传 `opened_at`（Unix 秒）、`platform` 与可选设备字段（整数版本会规范成字符串）；查号传 `checked_at`（Unix 秒）和布尔 `account_exists`。
+不传手机号或账号，原包和业务包分开。按事件类型、国家、原包、规范化安装标识生成稳定 ID。
+只认 HTTP/正文均 200、同 ID 且状态 accepted/duplicate 的回执；失败或异常由队列有限重试，不改变原业务事件校验。
 
 ```php
 use Internal\ServiceSdk\DataMid\DataMidClient;
@@ -173,7 +174,4 @@ Sleeper。`AjEvent` 强制调用方显式传入 `clientVersion`，避免复制�
 
 默认 `SwooleHttpTransport` 需要 `ext-swoole`，显式注入 `GuzzleHttpTransport` 则需要 `guzzlehttp/guzzle`。
 
-```bash
-composer install
-composer test
-```
+本地先执行 `composer install`，再执行 `composer test`。

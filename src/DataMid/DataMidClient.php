@@ -39,6 +39,19 @@ final class DataMidClient
         return $this->countryCode !== '' && $this->http->isConfigured();
     }
 
+    /** 仅在服务端确认本次安装事实已持久化或重复时返回成功，供异步队列决定重试。 */
+    public function reportAcquisition(array $event, int $timeout = 5): bool
+    {
+        AcquisitionEvent::validate($event, $this->countryCode);
+        $response = $this->http->request('POST', '/report/acquisition', $event, $timeout);
+        $body = $response->json();
+
+        return $response->statusCode() === 200
+            && ($body['code'] ?? null) === 200
+            && ($body['data']['event_id'] ?? null) === $event['event_id']
+            && in_array($body['data']['status'] ?? null, ['accepted', 'duplicate'], true);
+    }
+
     /** @param array<string, mixed> $event */
     public function reportEvent(array $event, ?int $timeout = null): HttpResponse
     {
