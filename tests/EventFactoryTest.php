@@ -54,6 +54,25 @@ final class EventFactoryTest extends TestCase
         self::assertArrayNotHasKey('full_bank_account', $data);
     }
 
+    public function testLoanTermDoesNotChangeStatusOrPlanIdentity(): void
+    {
+        $factory = new EventFactory('ET', static function (): int { return 1784347200; });
+        $order = ['1001', '601', 'test-phone', 'ORDER-A'];
+        $events = [];
+        foreach ([[], ['loan_term_days' => 28]] as $context) {
+            $events[] = [
+                $factory->applicationStatusChanged(...array_merge($order, ['CURRENT', 1784347200, $context])),
+                $factory->repaymentScheduled(...array_merge($order, [1784952000, 1500.0, $context])),
+            ];
+        }
+        foreach ($events[0] as $index => $old) {
+            $new = $events[1][$index];
+            self::assertSame($old->eventId(), $new->eventId());
+            self::assertSame($old->dedupKey(), $new->dedupKey());
+            self::assertSame($old->payload()['data'] + ['loan_term_days' => 28], $new->payload()['data']);
+        }
+    }
+
     public function testLeadAndOverduePayloadsUseTheFactoryClock(): void
     {
         $factory = $this->factory();

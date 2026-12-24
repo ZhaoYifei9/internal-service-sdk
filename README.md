@@ -45,6 +45,7 @@ $accepted = DataMidClient::isEventAccepted($response, $event->eventId());
 ```
 
 `EventFactory` 生成协议字段、时间和去重键。`EventType`、`EventId`、`OrderContext` 可独立使用。
+订单状态和还款计划可带正整数 `loan_term_days`。仅当来源单位为天时，向 `OrderContext::fromOrderRow()` 传入 `loanTermDays`，不从到期时间反推。周期不参与事件去重。
 自定义 `event_id` 必须为 1–64 个 UTF-8 字符，禁止首尾空白和控制字符，保留原文。省略或传 `null` 才自动生成。
 重试应保存并复用原 ID 和原始载荷。单条 ID 非法、空批次或批内 ID 非法会在发送前抛出 `InvalidArgumentException`。
 
