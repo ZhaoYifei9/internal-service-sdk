@@ -27,6 +27,20 @@ final class OrderContextTest extends TestCase
         self::assertStringNotContainsString('12345678', json_encode($context, JSON_THROW_ON_ERROR));
     }
 
+    public function testOnlyExplicitPositiveDaysAreIncluded(): void
+    {
+        self::assertSame([], OrderContext::fromOrderRow(['term' => 14]));
+        self::assertSame(['loan_term_days' => 14], OrderContext::fromOrderRow(['loanTermDays' => '14']));
+        self::assertSame(['loan_term_days' => 14], OrderContext::normalize(['loan_term_days' => '0014']));
+        if (PHP_INT_SIZE >= 8) {
+            self::assertSame(['loan_term_days' => 4294967295], OrderContext::normalize(['loan_term_days' => '4294967295']));
+        }
+        foreach ([null, 0, -2, true, 14.5, '00', '14 days', "14\n", '2e1', '4294967296', str_repeat('9', 40)] as $invalid) {
+            self::assertSame([], OrderContext::fromOrderRow(['loanTermDays' => $invalid]));
+            self::assertSame([], OrderContext::normalize(['loan_term_days' => $invalid]));
+        }
+    }
+
     public function testNormalizeDropsUnknownAndSanitizesBankAccount(): void
     {
         self::assertSame([

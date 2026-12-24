@@ -45,8 +45,9 @@ $accepted = DataMidClient::isEventAccepted($response, $event->eventId());
 ```
 
 `EventFactory` 生成协议字段、时间和去重键。`EventType`、`EventId`、`OrderContext` 可独立使用。
+[订单状态和还款计划](tests/fixtures/order-term-v1.json)可带正整数 `loan_term_days`（1–4294967295）。仅在单位确认为天时向 `OrderContext::fromOrderRow()` 传 `loanTermDays`，不将期数或到期日换算为天数。
 自定义 `event_id` 必须为 1–64 个 UTF-8 字符，禁止首尾空白和控制字符，保留原文。省略或传 `null` 才自动生成。
-重试应保存并复用原 ID 和原始载荷。单条 ID 非法、空批次或批内 ID 非法会在发送前抛出 `InvalidArgumentException`。
+周期不改变事件 ID 或去重键。重试必须复用原 ID 和原始载荷，不能为旧事件追加周期后重发，否则可能被去重或判为冲突。非法 ID 或空批次会在发送前抛出 `InvalidArgumentException`。
 
 `DataMidClient::reportEvent()` 和 `reportBatch()` 返回原始 `HttpResponse`。单条确认要求 HTTP 200、整数 `code=200`、
 `data.event_id` 与请求一致且状态为 `queued`、`pending` 或 `duplicate`。受理只代表已落库，后续处理仍可能失败。

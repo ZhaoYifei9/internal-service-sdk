@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Internal\ServiceSdk\DataMid;
 
 /**
- * Allows only message-template order fields to leave a business database.
+ * Allows only explicit order facts to leave a business database.
  */
 final class OrderContext
 {
@@ -24,6 +24,11 @@ final class OrderContext
             if (is_numeric($value) && (float) $value > 0) {
                 $context[$target] = (float) $value;
             }
+        }
+        // Only callers that know the unit supply days. A generic term can also mean instalments.
+        $days = self::loanTermDays($row['loanTermDays'] ?? null);
+        if ($days !== null) {
+            $context['loan_term_days'] = $days;
         }
         $bankLast4 = self::bankLast4((string) ($row['bankAccount'] ?? ''));
         if ($bankLast4 !== '') {
@@ -53,7 +58,27 @@ final class OrderContext
             }
         }
 
+        $days = self::loanTermDays($context['loan_term_days'] ?? null);
+        if ($days !== null) {
+            $normalized['loan_term_days'] = $days;
+        }
+
         return $normalized;
+    }
+
+    /** @param mixed $value */
+    private static function loanTermDays($value): ?int
+    {
+        if (is_string($value) && preg_match('/\A[0-9]+\z/', $value) === 1) {
+            $days = (int) $value;
+            // A narrowing cast must not turn an out-of-range string into PHP_INT_MAX.
+            if ((string) $days !== ltrim($value, '0')) {
+                return null;
+            }
+            $value = $days;
+        }
+
+        return is_int($value) && $value > 0 && $value <= 4294967295 ? $value : null;
     }
 
     public static function bankLast4(string $bankAccount): string
