@@ -7,6 +7,7 @@ namespace Internal\ServiceSdk\Tests;
 use Internal\ServiceSdk\DataMid\EventFactory;
 use Internal\ServiceSdk\DataMid\EventId;
 use Internal\ServiceSdk\DataMid\EventType;
+use Internal\ServiceSdk\DataMid\OrderContext;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
@@ -59,17 +60,22 @@ final class EventFactoryTest extends TestCase
         $factory = new EventFactory('ET', static function (): int { return 1784347200; });
         $order = ['1001', '601', 'test-phone', 'ORDER-A'];
         $events = [];
-        foreach ([[], ['loan_term_days' => 28]] as $context) {
+        foreach ([['term' => 28], ['loanTermDays' => '28']] as $row) {
+            $context = OrderContext::fromOrderRow($row);
             $events[] = [
                 $factory->applicationStatusChanged(...array_merge($order, ['CURRENT', 1784347200, $context])),
-                $factory->repaymentScheduled(...array_merge($order, [1784952000, 1500.0, $context])),
+                $factory->repaymentScheduled(...array_merge($order, [1786766400, 1500.0, $context])),
             ];
         }
+        $expected = json_decode(file_get_contents(__DIR__ . '/fixtures/order-term-v1.json'), true, 512, JSON_THROW_ON_ERROR);
         foreach ($events[0] as $index => $old) {
             $new = $events[1][$index];
+            self::assertArrayNotHasKey('loan_term_days', $old->payload()['data']);
             self::assertSame($old->eventId(), $new->eventId());
             self::assertSame($old->dedupKey(), $new->dedupKey());
             self::assertSame($old->payload()['data'] + ['loan_term_days' => 28], $new->payload()['data']);
+            $wire = json_encode($new->payload(), JSON_THROW_ON_ERROR);
+            self::assertSame($expected[$index], json_decode($wire, true, 512, JSON_THROW_ON_ERROR));
         }
     }
 

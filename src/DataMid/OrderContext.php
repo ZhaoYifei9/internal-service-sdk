@@ -69,8 +69,13 @@ final class OrderContext
     /** @param mixed $value */
     private static function loanTermDays($value): ?int
     {
-        if (is_string($value) && ctype_digit($value)) {
-            $value = (int) $value;
+        if (is_string($value) && preg_match('/\A[0-9]+\z/', $value) === 1) {
+            $days = (int) $value;
+            // A narrowing cast must not turn an out-of-range string into PHP_INT_MAX.
+            if ((string) $days !== ltrim($value, '0')) {
+                return null;
+            }
+            $value = $days;
         }
 
         return is_int($value) && $value > 0 && $value <= 4294967295 ? $value : null;

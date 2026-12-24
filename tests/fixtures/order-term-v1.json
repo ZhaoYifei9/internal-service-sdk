@@ -1,0 +1,33 @@
+[
+    {
+        "event_type": "loan.application.status_changed",
+        "country_code": "ET",
+        "app_id": "601",
+        "user_id": "1001",
+        "phone": "test-phone",
+        "event_id": "0a4d8e11f36ab8cb7dde948dde312d3281aaf7df3f30cfa1d0ba4132ea5bcddd",
+        "timestamp": 1784347200,
+        "data": {
+            "order_no": "ORDER-A",
+            "status": "CURRENT",
+            "changed_at": 1784347200,
+            "loan_term_days": 28
+        }
+    },
+    {
+        "event_type": "loan.repayment.scheduled",
+        "country_code": "ET",
+        "app_id": "601",
+        "user_id": "1001",
+        "phone": "test-phone",
+        "event_id": "25c2bf892d240aa7a8b9013995cf85cd497d0a48b807a7bc05d7ac1895ed6a7a",
+        "timestamp": 1784347200,
+        "data": {
+            "order_no": "ORDER-A",
+            "due_at": 1786766400,
+            "amount": 1500,
+            "scheduled_at": 1784347200,
+            "loan_term_days": 28
+        }
+    }
+]

@@ -576,7 +576,7 @@ final class EventFactory
     {
         if (is_int($value)) {
             $timestamp = $value;
-        } elseif (is_string($value) && ctype_digit($value)) {
+        } elseif (is_string($value) && preg_match('/\A[0-9]+\z/', $value) === 1) {
             $timestamp = (int) $value;
         } else {
             throw new InvalidArgumentException("{$field} must be a Unix seconds timestamp");
