@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.6.2 - 2026-12-24
 
-- 订单状态与还款计划支持可选的贷款周期天数 `loan_term_days`。旧调用方、事件 ID 和重试去重键保持不变。
+- 订单状态与还款计划支持[可选的贷款周期天数](README.md#data-mid) `loan_term_days`。不从期数推断天数，不改变事件 ID 和去重键，历史重试沿用原始载荷。处理数字字符串不再依赖 `ctype_digit`。
+- 仓库迁至 [new-NG/internal-service-sdk](https://github.com/new-NG/internal-service-sdk)，同步更新 Packagist 仓库地址及 Composer 主页、源码和问题反馈链接。包名仍为 `internal-services/service-sdk`。
 
 ## 0.6.1 - 2026-12-19
 

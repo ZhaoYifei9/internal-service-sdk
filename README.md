@@ -1,19 +1,19 @@
 # Internal Service SDK
 
-供各国家 PHP 业务项目复用，兼容 PHP 7.4。提供以下能力：
+仓库已从个人账号迁至 [new-NG/internal-service-sdk](https://github.com/new-NG/internal-service-sdk)，旧地址自动跳转。[Packagist 包名](https://packagist.org/packages/internal-services/service-sdk)不变。
 
 - 固定九行 HMAC、Secret 加解密和携带 Toolbox Actor/Scopes 的 Signed HTTP 请求；
 - data-mid 事件工厂、匿名投放统计、订单脱敏与回执判断，通知设备注册及飞书 V2 告警；
 - AJ 设备与事件 DTO、JSON 客户端和有限重试。可注入 TransportInterface，支持 Swoole 和 Guzzle。
 
-不读环境变量，不访问 Redis 或数据库。调用方注入调度器、存储和配置，提供告警 ID 和载荷。Secret 禁止入库或记日志。
+供各国 PHP 7.4 及以上项目复用，不读环境变量，不访问 Redis 或数据库。调用方注入调度器、存储和配置，提供告警 ID 和载荷。Secret 禁止入库或记日志。
 
 ## 安装
 
-从 Packagist 安装。安装观测与信贷评级接口从 `0.6.1` 起提供。使用 `^0.5` 的项目需显式更新版本约束；已锁定 `0.6.0` 的项目仅执行 `composer install` 不会升级。维护 `composer.lock` 的项目需一并提交更新后的锁文件。
+安装观测与信贷评级从 `0.6.1` 起提供，贷款周期天数从 `0.6.2` 起提供。先确认接收端支持对应字段，再升级调用方。`^0.5` 需修改版本约束，已有锁文件时仅执行 `composer install` 不会升级，请一并提交更新后的 `composer.lock`。
 
 ```bash
-composer require 'internal-services/service-sdk:^0.6.1'
+composer require 'internal-services/service-sdk:^0.6.2'
 ```
 
 ## data-mid
