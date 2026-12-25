@@ -13,7 +13,7 @@
 安装观测与信贷评级从 `0.6.1` 起提供，贷款周期天数从 `0.6.2` 起提供。先确认接收端支持对应字段，再升级调用方。`^0.5` 需修改版本约束，已有锁文件时仅执行 `composer install` 不会升级，请一并提交更新后的 `composer.lock`。
 
 ```bash
-composer require 'internal-services/service-sdk:^0.6.3'
+composer require 'internal-services/service-sdk:^0.6.4'
 ```
 
 ## data-mid

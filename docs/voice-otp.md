@@ -1,5 +1,7 @@
 # 埃塞语音验证码
 
+本功能从 `0.6.4` 起提供。按[安装说明](../README.md#安装)升级后，用 `composer show internal-services/service-sdk` 确认实际版本。
+
 先部署[通知接口](https://github.com/new-NG/service-notification/blob/master/docs/integration.md#语音验证码)并取得服务权限。构造参数沿用[通知设备客户端](../README.md#通知设备注册)的 base_url、client_id、secret、timeout 和可选 TransportInterface。
 
 ```php
