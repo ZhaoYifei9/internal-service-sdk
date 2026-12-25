@@ -11,6 +11,19 @@ use InvalidArgumentException;
  */
 final class EventFactory
 {
+    /** 即使当前事件没带这些字段，也不能从扩展入口绕过原有校验。 */
+    private const RESERVED_ORDER_FIELDS = [
+        'event_type', 'country_code', 'app_id', 'user_id', 'phone', 'event_id', 'timestamp', 'data', 'extra_fields',
+        'order_no', 'status', 'changed_at', 'scheduled_at', 'amount', 'due_at', 'loan_term_days',
+        'product_id', 'product_name', 'bank_last4', 'disburse_amount', 'repayment_amount',
+    ];
+
+    /** 拦截常见敏感字段误传，不把 wallet_type 等业务分类当成收款账号。 */
+    private const SENSITIVE_ORDER_KEY = '/(?:^|_)(?:'
+        . '(?:bank|card|wallet|account)(?:$|_?(?:account|card|no|number|id|pan)(?:_|$))'
+        . '|(?:phone|mobile|email|full_name|id_number|nid|passport|password|pin|otp|cvv|pan|token|secret|api_key)(?:_|$)'
+        . ')/';
+
     private string $countryCode;
 
     /** @var callable */
@@ -437,11 +450,11 @@ final class EventFactory
             $userId,
             $appId,
             $phone,
-            array_merge([
+            $this->orderData([
                 'order_no' => $orderNo,
                 'status' => $status,
                 'changed_at' => $changedAt,
-            ], OrderContext::normalize($orderContext)),
+            ], $orderContext),
             $eventId,
             null,
             $changedAt
@@ -472,16 +485,49 @@ final class EventFactory
             $userId,
             $appId,
             $phone,
-            array_merge([
+            $this->orderData([
                 'order_no' => $orderNo,
                 'due_at' => $dueAt,
                 'amount' => $amount,
                 'scheduled_at' => $scheduledAt,
-            ], OrderContext::normalize($orderContext)),
+            ], $orderContext),
             $eventId,
             null,
             $scheduledAt
         );
+    }
+
+    /**
+     * 只展开业务方显式选择的订单扩展字段，不放宽数据库行或普通上下文的白名单。
+     *
+     * @param array<string, mixed> $base
+     * @param array<string, mixed> $context
+     * @return array<string, mixed>
+     */
+    private function orderData(array $base, array $context): array
+    {
+        $data = array_merge($base, OrderContext::normalize($context));
+        $extra = $context['extra_fields'] ?? [];
+        if (!is_array($extra)) {
+            throw new InvalidArgumentException('Order extra_fields must be a field map');
+        }
+        foreach ($extra as $key => $value) {
+            // 异常不回显未经信任的字段名或值。
+            if (!is_string($key) || strlen($key) > 80 || !preg_match('/\A[a-z][a-z0-9]*(?:_[a-z0-9]+)*\z/', $key)
+                || array_key_exists($key, $data) || in_array($key, self::RESERVED_ORDER_FIELDS, true)
+                || preg_match(self::SENSITIVE_ORDER_KEY, $key)) {
+                throw new InvalidArgumentException('Invalid or protected order extra_fields key');
+            }
+            if ($value === null) {
+                continue;
+            }
+            if (!is_scalar($value) || (is_float($value) && !is_finite($value))
+                || (is_string($value) && !preg_match('//u', $value))) {
+                throw new InvalidArgumentException('Order extra_fields values must be JSON scalars');
+            }
+            $data[$key] = $value;
+        }
+        return $data;
     }
 
     public function whatsappUpdated(

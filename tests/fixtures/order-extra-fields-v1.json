@@ -1,0 +1,21 @@
+{
+    "extra_fields": {
+        "installment_count": 3,
+        "interest_rate": 0.15,
+        "billing_cycle": "weekly",
+        "wallet_type": "example",
+        "promo_code": "",
+        "grace_days": 0,
+        "is_renewal": false,
+        "optional_code": null
+    },
+    "expected_data_additions": {
+        "installment_count": 3,
+        "interest_rate": 0.15,
+        "billing_cycle": "weekly",
+        "wallet_type": "example",
+        "promo_code": "",
+        "grace_days": 0,
+        "is_renewal": false
+    }
+}

@@ -13,7 +13,7 @@
 安装观测与信贷评级从 `0.6.1` 起提供，贷款周期天数从 `0.6.2` 起提供。先确认接收端支持对应字段，再升级调用方。`^0.5` 需修改版本约束，已有锁文件时仅执行 `composer install` 不会升级，请一并提交更新后的 `composer.lock`。
 
 ```bash
-composer require 'internal-services/service-sdk:^0.6.2'
+composer require 'internal-services/service-sdk:^0.6.3'
 ```
 
 ## data-mid
@@ -46,8 +46,9 @@ $accepted = DataMidClient::isEventAccepted($response, $event->eventId());
 
 `EventFactory` 生成协议字段、时间和去重键。`EventType`、`EventId`、`OrderContext` 可独立使用。
 [订单状态和还款计划](tests/fixtures/order-term-v1.json)可带正整数 `loan_term_days`（1–4294967295）。仅在单位确认为天时向 `OrderContext::fromOrderRow()` 传 `loanTermDays`，不将期数或到期日换算为天数。
+从 `0.6.3` 起，这两类事件支持[订单扩展字段 `extra_fields`](docs/order-extra-fields.md)。只发送调用方显式指定的扩展字段。
 自定义 `event_id` 必须为 1–64 个 UTF-8 字符，禁止首尾空白和控制字符，保留原文。省略或传 `null` 才自动生成。
-周期不改变事件 ID 或去重键。重试必须复用原 ID 和原始载荷，不能为旧事件追加周期后重发，否则可能被去重或判为冲突。非法 ID 或空批次会在发送前抛出 `InvalidArgumentException`。
+周期和扩展字段不改变事件 ID 或去重键。重试必须复用原 ID 和原始载荷，不能给旧事件补字段重发，否则可能被去重或判为冲突。非法 ID 或空批次会在发送前抛出 `InvalidArgumentException`。
 
 `DataMidClient::reportEvent()` 和 `reportBatch()` 返回原始 `HttpResponse`。单条确认要求 HTTP 200、整数 `code=200`、
 `data.event_id` 与请求一致且状态为 `queued`、`pending` 或 `duplicate`。受理只代表已落库，后续处理仍可能失败。
@@ -56,8 +57,7 @@ $accepted = DataMidClient::isEventAccepted($response, $event->eventId());
 异步 `DataMidReporter::reportBatch()` 无返回值，部分失败通过注入的日志回调报告。需要逐条处理时使用低层接口。
 接收端先支持[回执契约](tests/fixtures/data-mid-receipts.json)，再升级调用方。业务冲突应检查原事件，避免盲目重发。
 
-data-mid 事件字典中的日期时间字段在线上 Payload 中统一为 JSON 整数 Unix 秒时间戳。命名工厂会把可选数组中
-纯数字形式的秒时间戳规范为整数，并拒绝无时区/带 Offset 日期字符串、浮点数和毫秒时间戳。
+data-mid 事件字典中的日期时间字段统一为 JSON 整数 Unix 秒。命名工厂会把内置可选字段的纯数字秒值规范为整数，并拒绝日期字符串、浮点数和毫秒时间戳。
 `user.overdue.daily.batch_date` 只是国家当地业务日期，继续使用 `YYYY-MM-DD`。
 
 `DataMidReporter` 仅在单事件确认后完成生产端去重，未确认时释放本次租约。

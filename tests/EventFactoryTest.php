@@ -79,6 +79,59 @@ final class EventFactoryTest extends TestCase
         }
     }
 
+    public function testOrderExtraFieldsAreOptInAndDoNotChangeIdentity(): void
+    {
+        $case = json_decode(file_get_contents(__DIR__ . '/fixtures/order-extra-fields-v1.json'), true, 512, JSON_THROW_ON_ERROR);
+        $context = OrderContext::fromOrderRow([
+            'bankAccount' => 'test-account-9012',
+            'loanTermDays' => 28,
+            'extra_fields' => ['unrequested' => 'ignored'],
+        ]);
+        self::assertSame(['loan_term_days' => 28, 'bank_last4' => '9012'], $context);
+        $context['unrequested'] = 'ignored';
+        $events = function (array $fields) use ($context): array {
+            $factory = $this->factory();
+            return [
+                $factory->applicationStatusChanged('1', '601', 'test-phone', 'A', 'current', 1784347200, $context + $fields),
+                $factory->repaymentScheduled('1', '601', 'test-phone', 'A', 1786766400, 1500.0, $context + $fields),
+            ];
+        };
+        $empty = $events(['extra_fields' => []]);
+        $extended = $events(['extra_fields' => $case['extra_fields']]);
+        foreach ($events([]) as $index => $old) {
+            $expected = $old->payload();
+            self::assertArrayNotHasKey('unrequested', $expected['data']);
+            self::assertSame('9012', $expected['data']['bank_last4']);
+            self::assertSame($expected, $empty[$index]->payload());
+            $expected['data'] += $case['expected_data_additions'];
+            self::assertSame($expected, $extended[$index]->payload());
+            self::assertSame($old->dedupKey(), $extended[$index]->dedupKey());
+        }
+    }
+
+    /** @dataProvider invalidOrderExtras */
+    public function testRejectsUnsafeOrderExtras($extra): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->factory()->repaymentScheduled('1', '601', 'test-phone', 'A', 1786766400, 1500.0, ['extra_fields' => $extra]);
+    }
+
+    public static function invalidOrderExtras(): iterable
+    {
+        foreach (['event_id', 'user_id', 'order_no', 'status', 'due_at', 'amount', 'product_id', 'loan_term_days',
+            'bank_last4', 'bankAccount', 'bankaccount', 'full_bank_account', 'card_number', 'wallet_no',
+            'mobile', 'access_token', 'extra_fields',
+            'nested.key', '', str_repeat('a', 81)] as $key) {
+            yield $key . ' field' => [[$key => 'not-for-transport']];
+        }
+        yield 'not an array' => ['not-for-transport'];
+        yield 'list' => [[1, 2]];
+        yield 'nested input' => [['detail' => ['mobile' => 'not-for-transport']]];
+        yield 'object' => [['detail' => new \stdClass()]];
+        yield 'not finite' => [['rate' => INF]];
+        yield 'invalid text' => [['label' => "\xff"]];
+    }
+
     public function testLeadAndOverduePayloadsUseTheFactoryClock(): void
     {
         $factory = $this->factory();

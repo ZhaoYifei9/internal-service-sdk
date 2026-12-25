@@ -38,6 +38,25 @@ final class DataMidReporterTest extends TestCase
         self::assertSame(600, reset($store->values)[1]);
     }
 
+    public function testOrderExtrasSurviveTransportRetryWithoutStartingANewEvent(): void
+    {
+        $id = EventId::business('NG', '5001', '42', EventType::LOAN_APPLICATION_STATUS_CHANGED, ['A', 'CURRENT', 1784851200]);
+        $transport = new FakeTransport([new HttpResponse(503), $this->accepted($id)]);
+        $store = new MemoryDedupStore();
+        $logs = [];
+        $reporter = $this->reporter($transport, $store, $logs, ['transient_retry_delays_ms' => [1]]);
+        $context = ['extra_fields' => ['installment_count' => 3]];
+        $reporter->applicationStatusChanged('42', '5001', 'test-phone', 'A', 'current', 1784851200, $context);
+        $reporter->applicationStatusChanged('42', '5001', 'test-phone', 'A', 'current', 1784851200, $context);
+
+        self::assertCount(2, $transport->requests);
+        self::assertSame($transport->requests[0]['body'], $transport->requests[1]['body']);
+        $payload = json_decode($transport->requests[0]['body'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame($id, $payload['event_id']);
+        self::assertSame(3, $payload['data']['installment_count']);
+        self::assertArrayNotHasKey('extra_fields', $payload['data']);
+    }
+
     public function testRejectedEventReleasesLeaseAndLogsContext(): void
     {
         $transport = new FakeTransport([new HttpResponse(422, '{"error":"invalid"}')]);
