@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.5 - 2026-12-25
+
+- 申请成功事件 `applicationSubmitted()` 可通过末尾可选上下文上报约定天数 `loan_term_days` 和[显式扩展字段](docs/order-extra-fields.md)。旧调用、事件 ID、重试与去重方式不变。先升级中台接收端，贷超只在申请成功时提供天数。
+
 ## 0.6.4 - 2026-12-25
 
 - 新增 [VoiceOtpClient](docs/voice-otp.md)，提供埃塞语音验证码发送、原单查询和取消。保留 PHP 7.4 及现有传输和签名约定。
