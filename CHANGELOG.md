@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.4 - 2026-12-25
 
 - 新增 [VoiceOtpClient](docs/voice-otp.md)，提供埃塞语音验证码发送、原单查询和取消。保留 PHP 7.4 及现有传输和签名约定。
 
