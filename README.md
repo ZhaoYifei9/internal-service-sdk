@@ -10,10 +10,10 @@
 
 ## 安装
 
-安装观测与信贷评级从 `0.6.1` 起提供，贷款周期天数从 `0.6.2` 起提供。先确认接收端支持对应字段，再升级调用方。`^0.5` 需修改版本约束，已有锁文件时仅执行 `composer install` 不会升级，请一并提交更新后的 `composer.lock`。
+安装观测与信贷评级从 `0.6.1` 起提供，申请成功上报周期需 `0.6.5`。先确认接收端支持对应字段，再升级调用方。已有锁文件时仅执行 `composer install` 不会升级，请一并更新依赖锁。
 
 ```bash
-composer require 'internal-services/service-sdk:^0.6.4'
+composer require 'internal-services/service-sdk:^0.6.5'
 ```
 
 ## data-mid
@@ -39,14 +39,14 @@ $client = new DataMidClient([
 ]);
 
 $events = new EventFactory('NG');
-$event = $events->applicationSubmitted('42', '5001', '业务手机号', 'ORDER-001', 'PRODUCT-01', 'Quick Loan');
+$event = $events->applicationSubmitted('42', '5001', '业务手机号', 'ORDER-001', 'PRODUCT-01', 'Quick Loan', ['loan_term_days' => 14]);
 $response = $client->reportEvent($event->payload());
 $accepted = DataMidClient::isEventAccepted($response, $event->eventId());
 ```
 
 `EventFactory` 生成协议字段、时间和去重键。`EventType`、`EventId`、`OrderContext` 可独立使用。
-[订单状态和还款计划](tests/fixtures/order-term-v1.json)可带正整数 `loan_term_days`（1–4294967295）。仅在单位确认为天时向 `OrderContext::fromOrderRow()` 传 `loanTermDays`，不将期数或到期日换算为天数。
-从 `0.6.3` 起，这两类事件支持[订单扩展字段 `extra_fields`](docs/order-extra-fields.md)。只发送调用方显式指定的扩展字段。
+[约定贷款天数](tests/fixtures/order-term-v1.json)仅在申请成功时传入，`loan_term_days` 为正整数（1–4294967295）。不按期数或到期日推算，后续状态与计划不重复提供；旧版显式传值的接口保持兼容。
+[订单扩展字段 `extra_fields`](docs/order-extra-fields.md)支持申请、状态和还款计划。只发送调用方显式指定的扩展字段。
 自定义 `event_id` 必须为 1–64 个 UTF-8 字符，禁止首尾空白和控制字符，保留原文。省略或传 `null` 才自动生成。
 周期和扩展字段不改变事件 ID 或去重键。重试必须复用原 ID 和原始载荷，不能给旧事件补字段重发，否则可能被去重或判为冲突。非法 ID 或空批次会在发送前抛出 `InvalidArgumentException`。
 

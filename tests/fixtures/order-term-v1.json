@@ -29,5 +29,21 @@
             "scheduled_at": 1784347200,
             "loan_term_days": 28
         }
+    },
+    {
+        "event_type": "loan.application.submitted",
+        "country_code": "ET",
+        "app_id": "601",
+        "user_id": "1001",
+        "phone": "test-phone",
+        "event_id": "98e59419d1a8f4a2e5d01b013c50dd2961e889a97fbc2ae7399678c0349c3be1",
+        "timestamp": 1784347200,
+        "data": {
+            "order_no": "ORDER-A",
+            "product_id": "P1",
+            "product_name": "Loan",
+            "submitted_at": 1784347200,
+            "loan_term_days": 28
+        }
     }
 ]

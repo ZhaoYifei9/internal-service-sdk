@@ -391,13 +391,15 @@ final class EventFactory
         );
     }
 
+    /** 申请时只接受约定天数和显式扩展，不能将还款或放款快照当作申请事实。 */
     public function applicationSubmitted(
         string $userId,
         string $appId,
         string $phone,
         string $orderNo,
         string $productId = '',
-        string $productName = ''
+        string $productName = '',
+        array $orderContext = []
     ): PreparedEvent {
         $submittedAt = $this->now();
         $eventId = EventId::business(
@@ -413,12 +415,12 @@ final class EventFactory
             $userId,
             $appId,
             $phone,
-            [
+            $this->orderData([
                 'order_no' => $orderNo,
                 'product_id' => $productId,
                 'product_name' => $productName,
                 'submitted_at' => $submittedAt,
-            ],
+            ], array_intersect_key($orderContext, ['loan_term_days' => true, 'extra_fields' => true])),
             $eventId,
             null,
             $submittedAt

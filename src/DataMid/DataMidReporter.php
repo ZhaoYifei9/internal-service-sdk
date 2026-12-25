@@ -305,13 +305,15 @@ class DataMidReporter
         );
     }
 
+    /** 申请成功时可附带约定天数；旧调用和按订单去重的规则不变。 */
     public function applicationSubmitted(
         string $userId,
         string $appId,
         string $phone,
         string $orderNo,
         string $productId = '',
-        string $productName = ''
+        string $productName = '',
+        array $orderContext = []
     ): void {
         $this->dispatchPreparedEvent(
             $this->eventFactory->applicationSubmitted(
@@ -320,7 +322,8 @@ class DataMidReporter
                 $phone,
                 $orderNo,
                 $productId,
-                $productName
+                $productName,
+                $orderContext
             ),
             $this->dedupTtl
         );

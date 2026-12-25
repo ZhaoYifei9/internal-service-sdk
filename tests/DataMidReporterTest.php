@@ -38,6 +38,23 @@ final class DataMidReporterTest extends TestCase
         self::assertSame(600, reset($store->values)[1]);
     }
 
+    public function testSubmissionPassesTermAndExplicitFieldsWithoutChangingDeduplication(): void
+    {
+        $id = EventId::business('NG', '5001', '42', EventType::LOAN_APPLICATION_SUBMITTED, ['A']);
+        $transport = new FakeTransport([$this->accepted($id)]);
+        $reporter = $this->reporter($transport, new MemoryDedupStore());
+        $reporter->applicationSubmitted('42', '5001', 'test-phone', 'A', 'P1', 'Loan', [
+            'loan_term_days' => '14', 'extra_fields' => ['installment_count' => 2],
+        ]);
+        $reporter->applicationSubmitted('42', '5001', 'test-phone', 'A', 'P1', 'Loan');
+        self::assertCount(1, $transport->requests);
+        $event = json_decode($transport->requests[0]['body'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame($id, $event['event_id']);
+        self::assertSame(14, $event['data']['loan_term_days']);
+        self::assertSame(2, $event['data']['installment_count']);
+        self::assertArrayNotHasKey('extra_fields', $event['data']);
+    }
+
     public function testOrderExtrasSurviveTransportRetryWithoutStartingANewEvent(): void
     {
         $id = EventId::business('NG', '5001', '42', EventType::LOAN_APPLICATION_STATUS_CHANGED, ['A', 'CURRENT', 1784851200]);

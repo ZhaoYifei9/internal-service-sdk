@@ -55,7 +55,7 @@ final class EventFactoryTest extends TestCase
         self::assertArrayNotHasKey('full_bank_account', $data);
     }
 
-    public function testLoanTermDoesNotChangeStatusOrPlanIdentity(): void
+    public function testLoanTermDoesNotChangeAnyOrderEventIdentity(): void
     {
         $factory = new EventFactory('ET', static function (): int { return 1784347200; });
         $order = ['1001', '601', 'test-phone', 'ORDER-A'];
@@ -65,6 +65,7 @@ final class EventFactoryTest extends TestCase
             $events[] = [
                 $factory->applicationStatusChanged(...array_merge($order, ['CURRENT', 1784347200, $context])),
                 $factory->repaymentScheduled(...array_merge($order, [1786766400, 1500.0, $context])),
+                $factory->applicationSubmitted(...array_merge($order, ['P1', 'Loan', $context])),
             ];
         }
         $expected = json_decode(file_get_contents(__DIR__ . '/fixtures/order-term-v1.json'), true, 512, JSON_THROW_ON_ERROR);
@@ -77,6 +78,22 @@ final class EventFactoryTest extends TestCase
             $wire = json_encode($new->payload(), JSON_THROW_ON_ERROR);
             self::assertSame($expected[$index], json_decode($wire, true, 512, JSON_THROW_ON_ERROR));
         }
+    }
+
+    public function testSubmissionNeverUsesPaymentFactsOrOverridesSubmissionTime(): void
+    {
+        $factory = $this->factory();
+        $legacy = $factory->applicationSubmitted('42', '5001', 'test-phone', 'A');
+        $event = $factory->applicationSubmitted('42', '5001', 'test-phone', 'A', '', '', [
+            'product_name' => 'ignored', 'loan_term_days' => 0, 'bank_last4' => '9012',
+            'repayment_amount' => 100, 'disburse_amount' => 90, 'due_at' => 1784851200,
+        ]);
+        self::assertSame($legacy->payload(), $event->payload());
+
+        $this->expectException(InvalidArgumentException::class);
+        $factory->applicationSubmitted('42', '5001', 'test-phone', 'A', '', '', [
+            'extra_fields' => ['submitted_at' => 1],
+        ]);
     }
 
     public function testOrderExtraFieldsAreOptInAndDoNotChangeIdentity(): void
