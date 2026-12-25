@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 新增 [VoiceOtpClient](docs/voice-otp.md)，提供埃塞语音验证码发送、原单查询和取消。保留 PHP 7.4 及现有传输和签名约定。
+
 ## 0.6.3 - 2026-12-25
 
 - 订单状态和还款计划支持可选的 [`extra_fields`](docs/order-extra-fields.md)。业务方显式选取的普通字段写入 `data`，不改变现有方法签名、默认载荷、事件 ID、去重键或订单行白名单。无需修改旧调用。

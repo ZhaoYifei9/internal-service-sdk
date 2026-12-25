@@ -3,7 +3,7 @@
 仓库已从个人账号迁至 [new-NG/internal-service-sdk](https://github.com/new-NG/internal-service-sdk)，旧地址自动跳转。[Packagist 包名](https://packagist.org/packages/internal-services/service-sdk)不变。
 
 - 固定九行 HMAC、Secret 加解密和携带 Toolbox Actor/Scopes 的 Signed HTTP 请求；
-- data-mid 事件工厂、匿名投放统计、订单脱敏与回执判断，通知设备注册及飞书 V2 告警；
+- data-mid 事件工厂、匿名投放统计、订单脱敏与回执判断，通知设备注册、[语音验证码](docs/voice-otp.md)及飞书 V2 告警；
 - AJ 设备与事件 DTO、JSON 客户端和有限重试。可注入 TransportInterface，支持 Swoole 和 Guzzle。
 
 供各国 PHP 7.4 及以上项目复用，不读环境变量，不访问 Redis 或数据库。调用方注入调度器、存储和配置，提供告警 ID 和载荷。Secret 禁止入库或记日志。

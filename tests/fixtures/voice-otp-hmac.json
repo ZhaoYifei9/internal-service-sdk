@@ -1,0 +1,56 @@
+[
+    {
+        "method": "PUT",
+        "path": "/v1/voice-otp/1234567890abcdef1234567890abcdef",
+        "body": "{\"phone\":\"+2519XXXXXXXX\",\"code\":\"1234\"}",
+        "timestamp": "1784044800",
+        "nonce": "00000000000000000000000000000001",
+        "client": "test-otp",
+        "signature": "f9f3a9a77c71cfafd7b697dc1d3635e3c1d3143531d8e3c8f257a31b416653b8"
+    },
+    {
+        "method": "GET",
+        "path": "/v1/voice-otp/1234567890abcdef1234567890abcdef",
+        "body": "",
+        "timestamp": "1784044800",
+        "nonce": "00000000000000000000000000000002",
+        "client": "test-otp",
+        "signature": "7ec75c5a33c65ab0bad301966e1f6c036f9c116c0650fc5ed01044d61cc1af7d"
+    },
+    {
+        "method": "POST",
+        "path": "/v1/voice-otp/1234567890abcdef1234567890abcdef/cancel",
+        "body": "",
+        "timestamp": "1784044800",
+        "nonce": "00000000000000000000000000000003",
+        "client": "test-otp",
+        "signature": "2c2c9ff74704098bcaa2163fcdb4b3565c0d62f39324f93dde0c962cdb3b8fb3"
+    },
+    {
+        "method": "PUT",
+        "path": "/internal/v1/voice/otp/d2a1ea0c0779e8f5b28e6c071c395f19",
+        "body": "{\"phone\":\"+2519XXXXXXXX\",\"code\":\"1234\"}",
+        "timestamp": "1784044800",
+        "nonce": "00000000000000000000000000000004",
+        "client": "service-notification",
+        "signature": "e144d7bda5e305bbffd04df2e4ecfce22fb22ee04e8fe4884e9add58a48cc21f"
+    },
+    {
+        "method": "GET",
+        "path": "/internal/v1/voice/otp/d2a1ea0c0779e8f5b28e6c071c395f19",
+        "body": "",
+        "timestamp": "1784044800",
+        "nonce": "00000000000000000000000000000005",
+        "client": "service-notification",
+        "signature": "50f5adc4f3ac25b9adca6c3ca513aa467371c33bb2498f13f035b633ec6b52af"
+    },
+    {
+        "method": "POST",
+        "path": "/internal/v1/voice/otp/d2a1ea0c0779e8f5b28e6c071c395f19/cancel",
+        "body": "",
+        "timestamp": "1784044800",
+        "nonce": "00000000000000000000000000000006",
+        "client": "service-notification",
+        "signature": "13187ee9eb37aa218f25a8338c1a995e160fd034f77969ad2cc7bbd857e0477b"
+    }
+]
